@@ -1,0 +1,25 @@
+# 构建与打包产物
+*.tar.gz
+*.zip
+*.deb
+*.fpk
+dist/
+
+# 日志与诊断临时输出
+*.log
+_diag*.txt
+_v*.txt
+_fix*.txt
+_clean.txt
+_stamp.txt
+_archive.txt
+
+# 备份文件
+*.bak-*
+*.old-*
+
+# 系统垃圾文件
+.DS_Store
+._*
+Thumbs.db
+desktop.ini

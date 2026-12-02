@@ -1,0 +1,6 @@
+{
+  "defaults": { "run-as": "package" },
+  "username": "usbbackupmonitor",
+  "groupname": "usbbackupmonitor",
+  "join-groups": ["www-data", "usbbackupstatus", "usbbackuptarget"]
+}

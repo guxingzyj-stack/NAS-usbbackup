@@ -1,0 +1,21 @@
+[Unit]
+Description=USB auto backup (%I)
+BindsTo=dev-%i.device
+After=dev-%i.device local-fs.target remote-fs.target
+
+[Service]
+Type=oneshot
+Environment=USB_AUTOBACKUP_TRIGGER=automatic
+ExecStart=/usr/local/sbin/usb-backup.sh %I
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=0
+TimeoutStopSec=15
+KillMode=control-group
+RemainAfterExit=no
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+StandardOutput=append:/var/log/usb-backup.log
+StandardError=append:/var/log/usb-backup.log

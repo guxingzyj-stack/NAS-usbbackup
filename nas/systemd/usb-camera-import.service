@@ -1,0 +1,19 @@
+[Unit]
+Description=Camera PTP/MTP auto import
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Environment=USB_AUTOBACKUP_TRIGGER=automatic
+ExecStart=/usr/local/sbin/usb-camera-import.sh
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=0
+TimeoutStopSec=15
+KillMode=control-group
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+StandardOutput=append:/var/log/usb-backup.log
+StandardError=append:/var/log/usb-backup.log

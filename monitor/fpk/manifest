@@ -1,0 +1,13 @@
+appname=usbbackupmonitor
+version=0.4.0
+display_name=USB 备份监控
+desc=控制自动备份、选择存储空间并查看 USB 与相机备份状态
+source=thirdparty
+platform=arm
+maintainer=USB Auto Backup
+os_min_version=1.2.0401
+desktop_uidir=ui
+desktop_applaunchname=usbbackupmonitor.main
+ctl_stop=true
+checkport=false
+disable_authorization_path=true

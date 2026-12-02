@@ -1,0 +1,21 @@
+# fnOS 插入 U盘 / 读卡器 / SD卡 / 相机 自动备份触发规则（共 4 条）
+# 部署路径: /etc/udev/rules.d/90-usb-autobackup.rules
+
+# 0. 整盘无分区表的 USB U盘/卡（exFAT 直接格式化在整盘上，无 sdb1 分区节点）
+ACTION=="add", SUBSYSTEM=="block", SUBSYSTEMS=="usb", KERNEL=="sd[a-z]", TAG+="systemd", \
+  ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}!="swap", \
+  ENV{SYSTEMD_WANTS}+="usb-autobackup@%k.service"
+
+# 1. 带分区表的 USB U盘 / 移动硬盘 / USB 读卡器（SUBSYSTEMS=="usb" 绝不误伤内部 SATA 阵列盘）
+ACTION=="add", SUBSYSTEM=="block", SUBSYSTEMS=="usb", KERNEL=="sd[a-z][0-9]*", TAG+="systemd", \
+  ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}!="swap", \
+  ENV{SYSTEMD_WANTS}+="usb-autobackup@%k.service"
+
+# 2. 板载 SD/TF 读卡器（mmcblk*，脚本内部会精确排除 NAS 系统盘）
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]p[0-9]*", TAG+="systemd", \
+  ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}!="swap", \
+  ENV{SYSTEMD_WANTS}+="usb-autobackup@%k.service"
+
+# 3. 相机 USB 直连（PTP/MTP，由 gphoto2 udev 规则识别并标记 ID_GPHOTO2=1）
+ACTION=="add", SUBSYSTEM=="usb", ENV{ID_GPHOTO2}=="1", TAG+="systemd", \
+  ENV{SYSTEMD_WANTS}+="usb-camera-import.service"

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>USB 备份监控</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --background: #f0f4f6; --surface: #fff; --line: #dce5e8;
+      --text: #172b35; --muted: #526570; --accent: #087564; --danger: #a12d2d;
+      font: 16px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #131b21; --surface: #1b2730; --line: #364751;
+        --text: #edf4f7; --muted: #aabdc7; --accent: #77e0c3; --danger: #ffabab;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--text); }
+    main { max-width: 46rem; margin: auto; padding: clamp(1.1rem, 5vw, 2.75rem); }
+    header { display: flex; gap: .75rem; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 1.85rem; }
+    h1, h2, h3, p, dl { margin: 0; }
+    h1 { font-size: clamp(1.65rem, 6vw, 2.25rem); line-height: 1.2; letter-spacing: -.04em; }
+    h2 { font-size: 1.1rem; margin-bottom: .65rem; }
+    section + section { margin-top: 1.65rem; }
+    .muted, dt { color: var(--muted); }
+    .card, details { padding: 1rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--surface); }
+    .card + .card, details + details { margin-top: .5rem; }
+    .row { display: flex; gap: .8rem; align-items: baseline; justify-content: space-between; }
+    .device { overflow-wrap: anywhere; }
+    .state { color: var(--accent); font-size: .9rem; font-weight: 650; white-space: nowrap; }
+    .state[data-state="failed"], .state[data-state="interrupted"] { color: var(--danger); }
+    .phase { margin-top: .35rem; }
+    progress { display: block; width: 100%; margin: .9rem 0 .55rem; height: .7rem; accent-color: var(--accent); }
+    dl { margin-top: .7rem; display: grid; grid-template-columns: max-content 1fr; gap: .25rem .85rem; font-size: .92rem; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    summary { cursor: pointer; }
+    summary .row { display: inline-flex; width: calc(100% - 1.15rem); }
+    time { font-variant-numeric: tabular-nums; }
+    button { font: inherit; font-size: .92rem; color: var(--text); border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); padding: .4rem .75rem; cursor: pointer; }
+    form { display: flex; align-items: stretch; flex-wrap: wrap; gap: .55rem; }
+    select { flex: 1 1 15rem; min-width: 0; font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); padding: .4rem .65rem; }
+    button:disabled, select:disabled { opacity: .6; cursor: default; }
+    .switch-row { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
+    .switch-row h2 { margin: 0; }
+    #automatic-switch { flex-shrink: 0; min-width: 5.5rem; min-height: 2.75rem; font-weight: 650; }
+    #automatic-switch[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
+    #automatic-note { margin-top: .6rem; font-size: .9rem; }
+    #target-note { margin-top: .6rem; font-size: .9rem; }
+    #connection { margin-top: .65rem; color: var(--muted); font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>USB 备份监控</h1>
+      <button type="button" id="refresh">刷新</button>
+    </header>
+    <section class="card" aria-labelledby="automatic-title">
+      <div class="switch-row">
+        <h2 id="automatic-title">自动备份</h2>
+        <button id="automatic-switch" type="button" role="switch" aria-labelledby="automatic-title" aria-describedby="automatic-note" aria-checked="false" disabled>正在读取…</button>
+      </div>
+      <p id="automatic-note" class="muted" role="status"></p>
+    </section>
+    <section aria-labelledby="active-title">
+      <h2 id="active-title">当前任务</h2>
+      <div id="active"><p class="card muted">正在读取备份状态…</p></div>
+      <p id="connection" role="status"></p>
+    </section>
+    <section aria-labelledby="target-title">
+      <h2 id="target-title">备份目标</h2>
+      <div class="card">
+        <form id="target-form">
+          <select id="target-volume" aria-label="目标存储空间" aria-describedby="target-note" disabled>
+            <option>正在读取存储空间…</option>
+          </select>
+          <button id="target-save" type="submit" disabled>保存</button>
+        </form>
+        <p id="target-note" class="muted" role="status"></p>
+      </div>
+    </section>
+    <section aria-labelledby="history-title">
+      <h2 id="history-title">最近备份</h2>
+      <div id="history"></div>
+    </section>
+  </main>
+  <script>
+    const states = { running: '进行中', succeeded: '已完成', no_changes: '无新增', failed: '失败', interrupted: '中断' };
+    const phases = {
+      mounting: '准备存储设备', scanning: '扫描源文件', checking_space: '检查空间',
+      copying_media: '备份照片和视频', copying_other: '备份其他文件', finalizing: '刷盘并生成回执',
+      connecting: '连接相机', downloading: '下载相机文件', deduplicating: '核对历史文件', publishing: '归档相机文件'
+    };
+    const active = document.querySelector('#active');
+    const history = document.querySelector('#history');
+    const connection = document.querySelector('#connection');
+    const targetSelect = document.querySelector('#target-volume');
+    const targetSave = document.querySelector('#target-save');
+    const targetNote = document.querySelector('#target-note');
+    const automaticSwitch = document.querySelector('#automatic-switch');
+    const automaticNote = document.querySelector('#automatic-note');
+    let targetBusy = false;
+    let automaticBusy = false;
+    let automaticState = null;
+    const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' });
+    let lastHistory = null;
+    let busy = false;
+
+    function item(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+    function bytes(value) {
+      if (!Number.isFinite(value)) return '—';
+      if (value < 1024) return value + ' B';
+      const level = Math.min(4, Math.floor(Math.log(value) / Math.log(1024)));
+      return (value / 1024 ** level).toFixed(1) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][level];
+    }
+    function addMetric(list, label, value) {
+      if (value !== undefined && value !== null) list.append(item('dt', label), item('dd', String(value)));
+    }
+    function displayJob(job, now, running) {
+      const box = item(running ? 'article' : 'details', '', running ? 'card' : '');
+      const heading = item('span', '', 'row');
+      const label = job.label || job.device || (job.kind === 'camera' ? '相机' : 'USB 设备');
+      const state = item('span', states[job.state] || '待确认', 'state');
+      state.dataset.state = job.state;
+      heading.append(item('strong', label, 'device'), state);
+      if (running) {
+        box.append(heading);
+      } else {
+        const summary = item('summary');
+        summary.append(heading);
+        box.append(summary);
+      }
+      if (running || job.state === 'failed' || job.state === 'interrupted') {
+        box.append(item('p', phases[job.phase] || '等待任务状态', 'phase muted'));
+      }
+      if (running && job.total_bytes > 0) {
+        const progress = item('progress');
+        progress.max = job.total_bytes;
+        progress.value = job.copied_bytes || 0;
+        progress.setAttribute('aria-label', '已传输容量');
+        box.append(progress);
+      }
+      const metrics = item('dl');
+      addMetric(metrics, '备份目标', job.volume);
+      if (job.total_bytes > 0) {
+        const copied = job.copied_bytes || 0;
+        const percentage = Math.min(100, Math.floor(100 * copied / job.total_bytes));
+        addMetric(metrics, '已传容量', bytes(copied) + ' / ' + bytes(job.total_bytes) + ' · ' + percentage + '%');
+      }
+      if (running) {
+        if (job.speed_bps > 0) addMetric(metrics, '传输速度', bytes(job.speed_bps) + '/s');
+        if (job.started_at) {
+          const elapsed = Math.max(0, now - job.started_at);
+          addMetric(metrics, '已耗时', Math.floor(elapsed / 60) + ' 分 ' + elapsed % 60 + ' 秒');
+        }
+        if (job.updated_at && now - job.updated_at > 120) {
+          addMetric(metrics, '状态', '超过 2 分钟未收到更新');
+        }
+      } else {
+        addMetric(metrics, '时间', dateTime.format(1000 * (job.finished_at || job.updated_at)));
+      }
+      addMetric(metrics, '相机新增', job.imported);
+      addMetric(metrics, '去重跳过', job.duplicates);
+      addMetric(metrics, '原因', job.message);
+      addMetric(metrics, '拔卡提示', job.unplug_tip);
+      box.append(metrics);
+      return box;
+    }
+    function replaceList(target, jobs, empty, now, running) {
+      if (jobs.length) {
+        target.replaceChildren(...jobs.map(job => displayJob(job, now, running)));
+      } else {
+        target.replaceChildren(item('p', empty, 'card muted'));
+      }
+    }
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch('/app/usbbackupmonitor/api/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error(String(response.status));
+        const status = await response.json();
+        replaceList(active, status.active, status.available ? '当前没有备份任务' : '暂时读不到后台状态，请检查后台包与应用权限', status.now, true);
+        const newHistory = JSON.stringify(status.history);
+        if (newHistory !== lastHistory) {
+          replaceList(history, status.history, '暂无备份记录', status.now, false);
+          lastHistory = newHistory;
+        }
+        connection.textContent = '最近刷新 ' + dateTime.format(Date.now());
+      } catch (error) {
+        const denied = String(error.message) === '403' || String(error.message) === '401';
+        connection.textContent = denied ? '请重新登录飞牛管理员账号' : '状态刷新失败，请检查与 NAS 的连接';
+      } finally {
+        busy = false;
+      }
+    }
+    async function updateTarget(volume) {
+      if (targetBusy) return;
+      targetBusy = true;
+      targetSelect.disabled = targetSave.disabled = true;
+      try {
+        const request = volume === undefined ? { cache: 'no-store' } : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-USBBackup-Action': 'set-volume' },
+          body: JSON.stringify({ volume })
+        };
+        const response = await fetch('/app/usbbackupmonitor/api/target', request);
+        const status = await response.json();
+        if (!response.ok) throw new Error(status.error || '暂时无法读取备份目标');
+        const auto = item('option', '自动选择已挂载的存储空间');
+        auto.value = 'auto';
+        targetSelect.replaceChildren(auto);
+        for (const choice of status.choices) {
+          const number = choice.path.replace(/^\/vol(?:ume)?/, '');
+          const label = '存储空间 ' + number + ' (' + choice.path + ')';
+          const option = item('option', label + (Number.isFinite(choice.free_bytes) ? ' · 可用 ' + bytes(choice.free_bytes) : ''));
+          option.value = choice.path;
+          targetSelect.append(option);
+        }
+        if (status.selected !== 'auto' && !status.resolved) {
+          const unavailable = item('option', status.selected ? status.selected + ' · 未挂载' : '配置无效，请重新选择');
+          unavailable.value = status.selected || '';
+          unavailable.disabled = true;
+          targetSelect.append(unavailable);
+        }
+        targetSelect.value = status.selected || '';
+        targetSelect.disabled = false;
+        targetSave.disabled = !targetSelect.value || targetSelect.selectedOptions[0].disabled;
+        const summary = status.resolved ? '当前目标 ' + status.resolved : '当前没有可用的备份目标';
+        targetNote.textContent = volume === undefined ? summary : '已保存，下一次备份生效。' + summary;
+      } catch (error) {
+        targetNote.textContent = error instanceof SyntaxError ? '暂时无法读取备份目标，请刷新重试。' : error.message;
+        if (volume !== undefined) {
+          targetSelect.disabled = targetSave.disabled = false;
+        }
+      } finally {
+        targetBusy = false;
+      }
+    }
+    async function updateAutomatic(enabled) {
+      if (automaticBusy) return;
+      automaticBusy = true;
+      automaticSwitch.disabled = true;
+      try {
+        const request = enabled === undefined ? { cache: 'no-store' } : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-USBBackup-Action': 'set-automatic' },
+          body: JSON.stringify({ enabled })
+        };
+        const response = await fetch('/app/usbbackupmonitor/api/automatic', request);
+        const status = await response.json();
+        if (!response.ok) throw new Error(status.error || '无法更新自动备份状态。');
+        if (typeof status.enabled !== 'boolean') throw new Error('无法确认自动备份状态。');
+        automaticState = status.enabled;
+        automaticSwitch.setAttribute('aria-checked', String(status.enabled));
+        automaticSwitch.textContent = status.enabled ? '已开启' : '已关闭';
+        automaticNote.textContent = status.enabled
+          ? '插入设备或定时检测到存储卡时自动开始。'
+          : '已暂停新的自动任务，进行中的备份可继续。';
+      } catch (error) {
+        automaticState = null;
+        automaticSwitch.textContent = '待确认';
+        automaticNote.textContent = error instanceof SyntaxError ? '无法读取自动备份状态，请刷新重试。' : error.message;
+      } finally {
+        automaticBusy = false;
+        automaticSwitch.disabled = automaticState === null;
+      }
+    }
+    document.querySelector('#target-form').addEventListener('submit', event => {
+      event.preventDefault();
+      updateTarget(targetSelect.value);
+    });
+    targetSelect.addEventListener('change', () => { targetSave.disabled = !targetSelect.value; });
+    automaticSwitch.addEventListener('click', () => updateAutomatic(!automaticState));
+    document.querySelector('#refresh').addEventListener('click', () => { refresh(); updateTarget(); updateAutomatic(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(() => { if (!document.hidden) refresh(); }, 3000);
+    refresh();
+    updateTarget();
+    updateAutomatic();
+  </script>
+</body>
+</html>

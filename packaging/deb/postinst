@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+    configure)
+        mkdir -p /mnt/usb-autobackup
+        getent group usbbackupstatus >/dev/null || groupadd --system usbbackupstatus
+        install -d -o root -g usbbackupstatus -m 2750 /var/lib/usb-autobackup/status
+        getent group usbbackuptarget >/dev/null || groupadd --system usbbackuptarget
+        install -d -o root -g usbbackuptarget -m 2770 /var/lib/usb-autobackup/target
+        touch /var/log/usb-backup.log
+        chmod 0644 /var/log/usb-backup.log
+
+        CONF=/etc/usb-autobackup.conf
+        if [ -f "$CONF" ]; then
+            # v7.2.2 配置迁移：把旧版保守参数升到实测安全值
+            # 20M 限速在 USB 2.0 读卡器上等于没限速，在 USB 3.0 上又白白浪费一半带宽；
+            # 30 秒 I/O 超时对偶发 USB 抖动太激进，实测会导致整批文件被判失败。
+            if grep -q '^RSYNC_BWLIMIT="20M"' "$CONF" 2>/dev/null; then
+                sed -i 's|^RSYNC_BWLIMIT="20M"|RSYNC_BWLIMIT="45M"|' "$CONF" || true
+                echo "usb-autobackup: 配置迁移 RSYNC_BWLIMIT 20M -> 45M" >&2
+            fi
+            if grep -q '^RSYNC_TIMEOUT=30$' "$CONF" 2>/dev/null; then
+                sed -i 's|^RSYNC_TIMEOUT=30$|RSYNC_TIMEOUT=120|' "$CONF" || true
+                echo "usb-autobackup: 配置迁移 RSYNC_TIMEOUT 30 -> 120" >&2
+            fi
+        fi
+
+        if command -v systemctl >/dev/null 2>&1; then
+            # 升级时先清理旧版本可能残留的挂起实例，新定时器会在 2 分钟内平滑接管
+            if [ -n "${2:-}" ]; then
+                systemctl stop 'usb-autobackup@*.service' usb-scan-all.service 2>/dev/null || true
+            fi
+            systemctl daemon-reload || true
+            systemctl enable usb-scan-all.timer || true
+            systemctl restart usb-scan-all.timer || true
+        fi
+
+        if command -v udevadm >/dev/null 2>&1; then
+            udevadm control --reload-rules || true
+        fi
+        ;;
+esac
+
+exit 0

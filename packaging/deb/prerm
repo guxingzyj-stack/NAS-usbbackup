@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+    remove|deconfigure)
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl disable --now usb-scan-all.timer 2>/dev/null || true
+            systemctl stop usb-scan-all.service usb-camera-import.service 'usb-autobackup@*.service' 2>/dev/null || true
+        fi
+        ;;
+esac
+
+exit 0

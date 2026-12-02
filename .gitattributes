@@ -1,0 +1,2 @@
+# NAS scripts and fnOS lifecycle files must keep LF line endings on Windows.
+* text=auto eol=lf

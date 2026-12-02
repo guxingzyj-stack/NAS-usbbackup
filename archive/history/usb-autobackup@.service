@@ -1,0 +1,14 @@
+[Unit]
+Description=USB auto backup (%I)
+After=local-fs.target remote-fs.target
+# 备份任务不设上限，插大硬盘拷几小时也不会被杀
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/usb-backup.sh %I
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=0
+RemainAfterExit=no
+StandardOutput=append:/var/log/usb-backup.log
+StandardError=append:/var/log/usb-backup.log

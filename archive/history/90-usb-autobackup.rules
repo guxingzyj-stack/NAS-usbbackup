@@ -1,0 +1,12 @@
+# fnOS 插入 U盘 / 移动硬盘 自动备份
+# 放置: /etc/udev/rules.d/90-usb-autobackup.rules
+# 说明: 只对"真实文件系统分区"触发，swap / LVM / RAID / 加密盘一律忽略
+
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd[b-z][0-9]*", TAG+="systemd", \
+  ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}!="swap", \
+  ENV{SYSTEMD_WANTS}+="usb-autobackup@%k.service"
+
+# NVMe / mmc 读卡器（SD 卡、USB 读卡器常走 mmcblk）
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]p[0-9]*", TAG+="systemd", \
+  ENV{ID_FS_USAGE}=="filesystem", ENV{ID_FS_TYPE}!="swap", \
+  ENV{SYSTEMD_WANTS}+="usb-autobackup@%k.service"

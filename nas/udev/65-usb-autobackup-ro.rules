@@ -1,0 +1,9 @@
+# fnOS 外接存储前置块设备只读锁规则（序号 65，早于自动挂载与用户态事件广播）
+# 部署路径: /etc/udev/rules.d/65-usb-autobackup-ro.rules
+# 说明:
+#   1. 仅匹配真实 USB 总线上的 sd* 设备（SUBSYSTEMS=="usb"），绝不触碰内部 SATA 硬盘或板载 eMMC 系统盘
+#   2. 整盘（sd[a-z]）与分区（sd[a-z][0-9]*）插入瞬间即锁定只读，杜绝任何脏位写入
+
+ACTION=="add", SUBSYSTEM=="block", SUBSYSTEMS=="usb", KERNEL=="sd[a-z]*", \
+  ENV{ID_FS_TYPE}!="linux_raid_member", ENV{ID_FS_TYPE}!="LVM2_member", ENV{ID_FS_TYPE}!="zfs_member", \
+  RUN+="/usr/local/sbin/usb-set-ro.sh %k"

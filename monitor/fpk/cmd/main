@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+
+state_dir="${TRIM_PKGVAR:?}"
+server="${TRIM_APPDEST:?}/server.py"
+socket="$TRIM_APPDEST/app.sock"
+pid_file="$state_dir/monitor.pid"
+
+mkdir -p "$state_dir"
+exec 9>"$state_dir/monitor.lock"
+flock -x 9
+
+is_running() {
+    [ -f "$pid_file" ] || return 1
+    read -r pid <"$pid_file" || return 1
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+    [ -r "/proc/$pid/cmdline" ] || return 1
+    tr '\0' '\n' <"/proc/$pid/cmdline" | grep -Fxq -- "$server"
+}
+
+case "${1:-}" in
+    start)
+        if is_running && [ -S "$socket" ]; then exit 0; fi
+        if is_running; then exit 1; fi
+        rm -f -- "$pid_file" "$socket"
+        nohup /usr/bin/python3 -I "$server" "$socket" >>"$state_dir/monitor.log" 2>&1 </dev/null 9>&- &
+        printf '%s\n' "$!" >"$pid_file"
+        for _ in {1..30}; do
+            if is_running && [ -S "$socket" ]; then exit 0; fi
+            sleep 0.1
+        done
+        printf '%s\n' 'USB 备份监控启动失败，请查看 monitor.log。' >&2
+        exit 1
+        ;;
+    stop)
+        if is_running; then
+            kill -TERM "$pid"
+            for _ in {1..30}; do
+                is_running || break
+                sleep 0.1
+            done
+            if is_running; then exit 1; fi
+        fi
+        rm -f -- "$pid_file" "$socket"
+        ;;
+    status)
+        if is_running && [ -S "$socket" ]; then exit 0; fi
+        exit 3
+        ;;
+    *) exit 1 ;;
+esac

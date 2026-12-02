@@ -1,0 +1,15 @@
+{
+  ".url": {
+    "usbbackupmonitor.main": {
+      "title": "USB 备份监控",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/usbbackupmonitor",
+      "gatewaySocket": "app.sock",
+      "url": "/app/usbbackupmonitor/",
+      "allUsers": false,
+      "control": { "accessPerm": "readonly" }
+    }
+  }
+}
