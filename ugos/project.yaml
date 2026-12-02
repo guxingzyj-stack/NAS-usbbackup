@@ -1,0 +1,39 @@
+spec_version: "2.1"
+app_id: com.guxingzyj.usbbackup
+version: "0.1.0"
+support_arch:
+  - amd64
+  - arm64
+product_series:
+  - nasync
+supports:
+  - app
+  - pc
+tag_types:
+  - backup
+start_cmd: bin/usbbackup --port=21946
+port: 21946
+proxy_path: usbbackup-api
+open_type: inner
+depend_fw_version: "1.17.0.0000"
+permissions:
+  - STORAGE.ACCESS_EXTERNAL
+allow_add_access_path: true
+only_admin: true
+i18n:
+  en-US:
+    name: USB Backup Monitor
+    description: Back up connected USB storage to an authorized NAS share and monitor the progress.
+    author: guxingzyj-stack
+    official: https://github.com/guxingzyj-stack/NAS-usbbackup
+    help: https://github.com/guxingzyj-stack/NAS-usbbackup/tree/main/ugos
+    publisher: guxingzyj-stack
+    publisher_link: https://github.com/guxingzyj-stack
+  zh-CN:
+    name: USB 备份监控
+    description: 自动备份外接 USB 存储到已授权的 NAS 共享目录，并查看备份进度。
+    author: guxingzyj-stack
+    official: https://github.com/guxingzyj-stack/NAS-usbbackup
+    help: https://github.com/guxingzyj-stack/NAS-usbbackup/tree/main/ugos
+    publisher: guxingzyj-stack
+    publisher_link: https://github.com/guxingzyj-stack

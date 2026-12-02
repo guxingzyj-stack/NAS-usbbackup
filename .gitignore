@@ -3,7 +3,9 @@
 *.zip
 *.deb
 *.fpk
+*.upk
 dist/
+node_modules/
 
 # 日志与诊断临时输出
 *.log

@@ -102,6 +102,8 @@
     const targetNote = document.querySelector('#target-note');
     const automaticSwitch = document.querySelector('#automatic-switch');
     const automaticNote = document.querySelector('#automatic-note');
+    const api = window.usbBackupAPI;
+    const apiRequest = api ? api.request : (resource, options) => fetch('/app/usbbackupmonitor/api/' + resource, options);
     let targetBusy = false;
     let automaticBusy = false;
     let automaticState = null;
@@ -185,10 +187,10 @@
       if (busy) return;
       busy = true;
       try {
-        const response = await fetch('/app/usbbackupmonitor/api/status', { cache: 'no-store' });
+        const response = await apiRequest('status', { cache: 'no-store' });
         if (!response.ok) throw new Error(String(response.status));
         const status = await response.json();
-        replaceList(active, status.active, status.available ? '当前没有备份任务' : '暂时读不到后台状态，请检查后台包与应用权限', status.now, true);
+        replaceList(active, status.active, status.notice || (status.available ? '当前没有备份任务' : '暂时读不到后台状态，请检查后台包与应用权限'), status.now, true);
         const newHistory = JSON.stringify(status.history);
         if (newHistory !== lastHistory) {
           replaceList(history, status.history, '暂无备份记录', status.now, false);
@@ -197,7 +199,7 @@
         connection.textContent = '最近刷新 ' + dateTime.format(Date.now());
       } catch (error) {
         const denied = String(error.message) === '403' || String(error.message) === '401';
-        connection.textContent = denied ? '请重新登录飞牛管理员账号' : '状态刷新失败，请检查与 NAS 的连接';
+        connection.textContent = denied ? '请重新登录' + (api ? api.platform : '飞牛') + '管理员账号' : '状态刷新失败，请检查与 NAS 的连接';
       } finally {
         busy = false;
       }
@@ -212,21 +214,23 @@
           headers: { 'Content-Type': 'application/json', 'X-USBBackup-Action': 'set-volume' },
           body: JSON.stringify({ volume })
         };
-        const response = await fetch('/app/usbbackupmonitor/api/target', request);
+        const response = await apiRequest('target', request);
         const status = await response.json();
         if (!response.ok) throw new Error(status.error || '暂时无法读取备份目标');
-        const auto = item('option', '自动选择已挂载的存储空间');
-        auto.value = 'auto';
-        targetSelect.replaceChildren(auto);
+        const folderMode = status.requires_selection === true;
+        const initial = item('option', folderMode ? '请选择已授权的共享目录' : '自动选择已挂载的存储空间');
+        initial.value = folderMode ? '' : 'auto';
+        initial.disabled = folderMode;
+        targetSelect.replaceChildren(initial);
         for (const choice of status.choices) {
           const number = choice.path.replace(/^\/vol(?:ume)?/, '');
-          const label = '存储空间 ' + number + ' (' + choice.path + ')';
+          const label = folderMode ? choice.path : '存储空间 ' + number + ' (' + choice.path + ')';
           const option = item('option', label + (Number.isFinite(choice.free_bytes) ? ' · 可用 ' + bytes(choice.free_bytes) : ''));
           option.value = choice.path;
           targetSelect.append(option);
         }
-        if (status.selected !== 'auto' && !status.resolved) {
-          const unavailable = item('option', status.selected ? status.selected + ' · 未挂载' : '配置无效，请重新选择');
+        if (status.selected !== 'auto' && !status.resolved && (!folderMode || status.selected)) {
+          const unavailable = item('option', status.selected ? status.selected + (folderMode ? ' · 不可用' : ' · 未挂载') : '配置无效，请重新选择');
           unavailable.value = status.selected || '';
           unavailable.disabled = true;
           targetSelect.append(unavailable);
@@ -234,7 +238,9 @@
         targetSelect.value = status.selected || '';
         targetSelect.disabled = false;
         targetSave.disabled = !targetSelect.value || targetSelect.selectedOptions[0].disabled;
-        const summary = status.resolved ? '当前目标 ' + status.resolved : '当前没有可用的备份目标';
+        const summary = status.resolved ? '当前目标 ' + status.resolved :
+          folderMode && !status.choices.length ? '请先在绿联应用设置授权可读写的共享目录。' :
+          folderMode ? '请选择用于存放备份的共享目录。' : '当前没有可用的备份目标';
         targetNote.textContent = volume === undefined ? summary : '已保存，下一次备份生效。' + summary;
       } catch (error) {
         targetNote.textContent = error instanceof SyntaxError ? '暂时无法读取备份目标，请刷新重试。' : error.message;
@@ -255,7 +261,7 @@
           headers: { 'Content-Type': 'application/json', 'X-USBBackup-Action': 'set-automatic' },
           body: JSON.stringify({ enabled })
         };
-        const response = await fetch('/app/usbbackupmonitor/api/automatic', request);
+        const response = await apiRequest('automatic', request);
         const status = await response.json();
         if (!response.ok) throw new Error(status.error || '无法更新自动备份状态。');
         if (typeof status.enabled !== 'boolean') throw new Error('无法确认自动备份状态。');

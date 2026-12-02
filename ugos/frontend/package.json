@@ -1,0 +1,10 @@
+{
+  "name": "nas-usbbackup-ugos",
+  "private": true,
+  "dependencies": {
+    "@ugreen-nas/core": "1.7.42"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
